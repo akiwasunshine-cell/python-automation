@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <?!= include('Styles') ?>
+  <style>
+    .wrap { max-width: 1000px; }
+    .scroll { overflow-x: auto; }
+    table { width: 100%; font-size: 14px; background: #fff; }
+    td.on { text-align: center; color: var(--accent); font-weight: 700; }
+    td.name { white-space: nowrap; }
+    tfoot td { background: #faf6f8; font-weight: 600; text-align: center; }
+    th.slot { font-size: 12px; min-width: 58px; }
+    .tag { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 4px; background: var(--accent-soft); margin-left: 4px; }
+    nav { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    nav a { color: var(--accent); font-size: 14px; }
+  </style>
+</head>
+<body>
+  <header class="top"><div class="event" id="event"></div><h1>シフト表</h1></header>
+  <div class="wrap">
+    <p class="muted" id="updated"></p>
+    <nav id="nav"></nav>
+    <div id="venues"></div>
+  </div>
+
+  <script>
+    const DATA = <?!= data ?>;
+    const el = (tag, attrs, text) => {
+      const e = document.createElement(tag);
+      Object.assign(e, attrs || {});
+      if (text !== undefined) e.textContent = text;
+      return e;
+    };
+    document.getElementById('event').textContent = DATA.event;
+    document.getElementById('updated').textContent = `${DATA.updated} 時点の内容です（このページは閲覧専用です）`;
+
+    if (DATA.venues.length > 1) {
+      DATA.venues.forEach((v, i) => document.getElementById('nav').append(el('a', { href: `#v${i}` }, v.name)));
+    }
+
+    DATA.venues.forEach((v, i) => {
+      const card = el('div', { className: 'card', id: `v${i}` });
+      card.append(el('h2', {}, `${v.name}（${v.members.length}名）`));
+      card.append(el('p', { className: 'muted' }, `リーダー：${v.leader || '未定'}`));
+
+      if (v.members.length === 0) {
+        card.append(el('p', { className: 'muted' }, 'まだシフトが登録されていません。'));
+        document.getElementById('venues').append(card);
+        return;
+      }
+      const table = el('table');
+      const head = el('tr');
+      head.append(el('th', {}, '氏名'));
+      DATA.slots.forEach((s) => head.append(el('th', { className: 'slot' }, s.label)));
+      const thead = el('thead');
+      thead.append(head);
+      table.append(thead);
+
+      const body = el('tbody');
+      v.members.forEach((m) => {
+        const tr = el('tr');
+        const name = el('td', { className: 'name' }, m.name);
+        if (m.position) name.append(el('span', { className: 'tag' }, m.position));
+        if (m.language) name.append(el('span', { className: 'tag' }, m.language));
+        tr.append(name);
+        DATA.slots.forEach((s) => tr.append(el('td', { className: m.slots.includes(s.id) ? 'on' : '' }, m.slots.includes(s.id) ? '●' : '')));
+        body.append(tr);
+      });
+      table.append(body);
+
+      const foot = el('tr');
+      foot.append(el('td', {}, '人数'));
+      DATA.slots.forEach((s) => foot.append(el('td', {}, String(v.members.filter((m) => m.slots.includes(s.id)).length))));
+      const tfoot = el('tfoot');
+      tfoot.append(foot);
+      table.append(tfoot);
+
+      const scroll = el('div', { className: 'scroll' });
+      scroll.append(table);
+      card.append(scroll);
+      document.getElementById('venues').append(card);
+    });
+  </script>
+</body>
+</html>

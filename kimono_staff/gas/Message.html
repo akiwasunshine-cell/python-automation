@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <?!= include('Styles') ?>
+</head>
+<body>
+  <div class="wrap"><div class="card"><h2 id="title"></h2><p id="message" class="muted"></p></div></div>
+  <script>
+    const DATA = <?!= data ?>;
+    document.getElementById('title').textContent = DATA.title;
+    document.getElementById('message').textContent = DATA.message;
+  </script>
+</body>
+</html>

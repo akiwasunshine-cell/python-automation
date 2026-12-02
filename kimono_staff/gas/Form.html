@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <?!= include('Styles') ?>
+</head>
+<body>
+  <header class="top"><div class="event" id="event"></div><h1>ボランティア 出欠のご回答</h1></header>
+  <div class="wrap">
+    <p><b id="name"></b> 様</p>
+    <p class="muted" id="deadline"></p>
+    <div id="closed" class="error hidden">回答の受付は締め切りました。変更がある場合は事務局へご連絡ください。</div>
+    <div id="answered" class="notice hidden">すでにご回答いただいています。内容を変更して再送信できます。</div>
+
+    <form id="form">
+      <div class="card">
+        <h2>参加できますか？</h2>
+        <div class="choices" id="attendance"></div>
+      </div>
+
+      <div id="detail">
+        <div class="card">
+          <h2>参加できる日時 <span class="muted">（複数選択可）</span></h2>
+          <div class="choices" id="slots"></div>
+        </div>
+        <div class="card">
+          <h2>希望の場所 <span class="muted">（複数選択可・任意）</span></h2>
+          <div class="choices" id="venues"></div>
+        </div>
+        <div class="card">
+          <h2>希望の仕事 <span class="muted">（複数選択可・任意）</span></h2>
+          <div class="choices" id="positions"></div>
+        </div>
+        <div class="card">
+          <h2>対応できる語学 <span class="muted">（任意）</span></h2>
+          <input type="text" id="language" maxlength="100" placeholder="例：英語、中国語">
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>事務局への連絡事項 <span class="muted">（任意）</span></h2>
+        <textarea id="message" rows="3" maxlength="1000" placeholder="例：初日は14時以降なら参加できます"></textarea>
+      </div>
+
+      <div id="error" class="error hidden"></div>
+      <p><button type="submit" class="primary" id="submit">送信する</button></p>
+    </form>
+
+    <div id="done" class="card hidden">
+      <h2>ご回答ありがとうございました</h2>
+      <p id="doneText"></p>
+      <p class="muted">内容を変更したいときは、同じリンクからもう一度開いてください。</p>
+    </div>
+    <p class="muted" id="contact"></p>
+  </div>
+
+  <script>
+    const DATA = <?!= data ?>;
+    const $ = (id) => document.getElementById(id);
+    const answer = DATA.answer || {};
+
+    function addChoices(containerId, name, items, type, checkedValues) {
+      const box = $(containerId);
+      items.forEach((item) => {
+        const value = typeof item === 'string' ? item : item.value;
+        const label = typeof item === 'string' ? item : item.label;
+        const wrap = document.createElement('label');
+        wrap.className = 'choice';
+        const input = document.createElement('input');
+        input.type = type; input.name = name; input.value = value;
+        input.checked = (checkedValues || []).includes(value);
+        const span = document.createElement('span');
+        span.textContent = label;
+        wrap.append(input, span);
+        box.append(wrap);
+      });
+    }
+    const checked = (name) => Array.from(document.querySelectorAll(`input[name="${name}"]:checked`)).map((i) => i.value);
+
+    $('event').textContent = DATA.event;
+    $('name').textContent = DATA.name;
+    if (DATA.deadline) $('deadline').textContent = `回答締切：${DATA.deadline}`;
+    if (DATA.contact) $('contact').textContent = `お問い合わせ：${DATA.contact}`;
+    if (answer.attendance) $('answered').classList.remove('hidden');
+
+    addChoices('attendance', 'attendance', [{ value: '参加', label: '参加する' }, { value: '不参加', label: '今回は参加しない' }], 'radio', [answer.attendance]);
+    addChoices('slots', 'slots', DATA.slots.map((s) => ({ value: s.id, label: s.label })), 'checkbox', answer.slots);
+    addChoices('venues', 'venues', DATA.venues.concat(['どこでも']), 'checkbox', answer.venues);
+    addChoices('positions', 'positions', DATA.positions.concat(['希望なし']), 'checkbox', answer.positions);
+    $('language').value = answer.language || '';
+    $('message').value = answer.message || '';
+
+    const updateDetail = () => $('detail').classList.toggle('hidden', checked('attendance')[0] !== '参加');
+    document.querySelectorAll('input[name="attendance"]').forEach((i) => i.addEventListener('change', updateDetail));
+    updateDetail();
+
+    if (DATA.closed) {
+      $('closed').classList.remove('hidden');
+      document.querySelectorAll('#form input, #form textarea, #form button').forEach((el) => { el.disabled = true; });
+    }
+
+    $('form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const payload = {
+        attendance: checked('attendance')[0],
+        slots: checked('slots'),
+        venues: checked('venues'),
+        positions: checked('positions'),
+        language: $('language').value.trim(),
+        message: $('message').value.trim(),
+      };
+      $('error').classList.add('hidden');
+      if (!payload.attendance) return showError('参加・不参加を選んでください。');
+      if (payload.attendance === '参加' && payload.slots.length === 0) return showError('参加できる日時を1つ以上選んでください。');
+
+      $('submit').disabled = true;
+      $('submit').textContent = '送信中…';
+      google.script.run
+        .withSuccessHandler((res) => {
+          $('form').classList.add('hidden');
+          $('answered').classList.add('hidden');
+          $('done').classList.remove('hidden');
+          $('doneText').textContent = res.attendance === '参加'
+            ? 'シフトが決まりましたら、メールでお知らせします。'
+            : '今回はご都合が合わず残念です。またの機会にぜひよろしくお願いします。';
+          window.scrollTo(0, 0);
+        })
+        .withFailureHandler((err) => {
+          $('submit').disabled = false;
+          $('submit').textContent = '送信する';
+          showError(err.message || '送信できませんでした。時間をおいて再度お試しください。');
+        })
+        .submitResponse(DATA.token, payload);
+    });
+
+    function showError(text) {
+      $('error').textContent = text;
+      $('error').classList.remove('hidden');
+    }
+  </script>
+</body>
+</html>
